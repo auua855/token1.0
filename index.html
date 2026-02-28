@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gemini API 料金計算 PWA</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#1a1a2e">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+
+<body>
+    <div class="app-container">
+        <header>
+            <h1>Gemini API 料金計算</h1>
+            <p>Gemini 3.1 Pro Preview</p>
+        </header>
+
+        <section class="card settings-card">
+            <h2>⚙️ 基本設定</h2>
+            <div class="input-group">
+                <label for="exchange-rate">為替レート (1ドル = 円)</label>
+                <input type="number" id="exchange-rate" value="150" step="0.1" inputmode="decimal">
+            </div>
+            <div class="input-group">
+                <label for="token-multiplier">日本語トークン換算 (1文字 = トークン)</label>
+                <input type="number" id="token-multiplier" value="1.5" step="0.1" inputmode="decimal">
+                <small>※日本語は1文字あたり多くトークンを消費します（目安: 1.5〜2.5）</small>
+            </div>
+            <div class="toggle-group">
+                <label>プロンプトサイズ (文脈の長さ)</label>
+                <small
+                    style="margin-bottom: 8px;">※Geminiに一度に渡す「ペルソナ設定・過去の会話履歴・入力した文書」などの総量です。20万トークンを超えると単価が上がります。</small>
+
+                <div class="input-group"
+                    style="margin-top: 12px; background: rgba(0,0,0,0.2); padding: 12px; border-radius: 8px;">
+                    <label for="persona-chars" style="color: var(--highlight);">🤖 ペルソナ設定・事前入力の文字数</label>
+                    <div class="input-wrapper">
+                        <input type="number" id="persona-chars" value="1" inputmode="numeric">
+                        <span class="unit">文字</span>
+                    </div>
+                    <div style="margin-top: 8px; font-size: 0.9rem; text-align: right;">
+                        <span class="highlight">約 <span id="persona-tokens">0</span> トークン</span>
+                    </div>
+                </div>
+
+                <div class="tier-toggle" style="margin-top: 16px;">
+                    <input type="radio" id="tier1" name="tier" value="tier1" checked>
+                    <label for="tier1">20万以下</label>
+                    <input type="radio" id="tier2" name="tier" value="tier2">
+                    <label for="tier2">20万超</label>
+                </div>
+            </div>
+        </section>
+
+        <section class="card">
+            <h2>💬 ① 通常会話時 (出力料金)</h2>
+            <div class="input-group">
+                <label for="normal-chars">出力文字数</label>
+                <div class="input-wrapper">
+                    <input type="number" id="normal-chars" placeholder="例: 1000" inputmode="numeric">
+                    <span class="unit">文字</span>
+                </div>
+            </div>
+            <div class="result-box">
+                <div class="result-row">
+                    <span>トークン数 (概算):</span>
+                    <span class="highlight">約 <span id="normal-tokens">0</span> トークン</span>
+                </div>
+                <div class="result-row total">
+                    <span>出力料金:</span>
+                    <span class="price"><span id="normal-cost">0.00</span> 円</span>
+                </div>
+            </div>
+        </section>
+
+        <section class="card">
+            <h2>💾 ② キャッシュ保存 (入力料金)</h2>
+            <p class="notice">※最低ライン: 32,768 トークンとして計算されます</p>
+            <div class="input-group">
+                <label for="cache-chars">入力文字数</label>
+                <div class="input-wrapper">
+                    <input type="number" id="cache-chars" placeholder="例: 50000" inputmode="numeric">
+                    <span class="unit">文字</span>
+                </div>
+            </div>
+            <div class="result-box">
+                <div class="result-row">
+                    <span>出力変換後のトークン数:</span>
+                    <span class="highlight">約 <span id="cache-tokens">32768</span> トークン</span>
+                </div>
+                <div class="result-row">
+                    <span>キャッシュ作成費用:</span>
+                    <span class="price"><span id="cache-creation-cost">0.00</span> 円</span>
+                </div>
+                <div class="result-row total">
+                    <span>1時間あたりの保存料:</span>
+                    <span class="price"><span id="cache-storage-cost">0.00</span> 円</span>
+                </div>
+            </div>
+        </section>
+
+        <section class="card">
+            <h2>🔊 ③ 音声出力時</h2>
+            <div class="input-group">
+                <label for="audio-chars">出力文字数</label>
+                <div class="input-wrapper">
+                    <input type="number" id="audio-chars" placeholder="例: 100" inputmode="numeric">
+                    <span class="unit">文字</span>
+                </div>
+            </div>
+            <div class="result-box">
+                <div class="result-row">
+                    <span>トークン数 (概算):</span>
+                    <span class="highlight">約 <span id="audio-tokens">0</span> トークン</span>
+                </div>
+                <div class="result-row total">
+                    <span>出力料金:</span>
+                    <span class="price"><span id="audio-cost">0.00</span> 円</span>
+                </div>
+            </div>
+        </section>
+
+        <section class="card">
+            <h2>📅 ④ 1日あたりの計算 (出力シミュレーション)</h2>
+
+            <h3
+                style="font-size: 1rem; color: var(--text-primary); margin-bottom: 12px; border-left: 3px solid var(--highlight); padding-left: 8px;">
+                📝 テキスト出力</h3>
+            <div class="multi-input-group">
+                <div class="input-group">
+                    <label for="daily-chars">1回あたりの出力</label>
+                    <div class="input-wrapper">
+                        <input type="number" id="daily-chars" placeholder="文字数" inputmode="numeric">
+                        <span class="unit">文字</span>
+                    </div>
+                </div>
+                <span class="math-symbol">×</span>
+                <div class="input-group">
+                    <label for="daily-count">1日の回数</label>
+                    <div class="input-wrapper">
+                        <input type="number" id="daily-count" placeholder="回数" inputmode="numeric">
+                        <span class="unit">回</span>
+                    </div>
+                </div>
+            </div>
+            <div class="result-box" style="margin-top: 10px; margin-bottom: 24px; padding: 12px;">
+                <div class="result-row">
+                    <span>総テキストトークン:</span>
+                    <span class="highlight">約 <span id="daily-text-tokens">0</span> トークン</span>
+                </div>
+                <div class="result-row">
+                    <span>テキスト出力 料金:</span>
+                    <span class="price"><span id="daily-text-cost">0.00</span> 円</span>
+                </div>
+            </div>
+
+            <h3
+                style="font-size: 1rem; color: var(--text-primary); margin-bottom: 12px; border-left: 3px solid #ffd32a; padding-left: 8px;">
+                🔊 音声出力</h3>
+            <div class="multi-input-group">
+                <div class="input-group" style="flex: 0.5;"></div> <!-- Spacer element -->
+                <span class="math-symbol" style="visibility: hidden;">×</span>
+                <div class="input-group">
+                    <label for="daily-audio-count">1日の回数</label>
+                    <div class="input-wrapper">
+                        <input type="number" id="daily-audio-count" placeholder="回数" inputmode="numeric">
+                        <span class="unit">回</span>
+                    </div>
+                    <small>※「③ 音声出力時」の文字数を使用して計算します</small>
+                </div>
+            </div>
+            <div class="result-box" style="margin-top: 10px; padding: 12px;">
+                <div class="result-row">
+                    <span>総音声トークン:</span>
+                    <span class="highlight">約 <span id="daily-audio-tokens">0</span> トークン</span>
+                </div>
+                <div class="result-row">
+                    <span>音声出力 料金:</span>
+                    <span class="price"><span id="daily-audio-cost">0.00</span> 円</span>
+                </div>
+            </div>
+            <div class="result-box">
+                <div class="result-row">
+                    <span>１日のテキスト・音声 総出力トークン:</span>
+                    <span class="highlight">約 <span id="daily-total-tokens">0</span> トークン</span>
+                </div>
+                <div class="result-row">
+                    <span>出力料金 / 日:</span>
+                    <span class="price"><span id="daily-total-cost">0.00</span> 円</span>
+                </div>
+                <div class="result-row"
+                    style="margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border-color);">
+                    <span>キャッシュ作成時の一日当たりの総出力数:</span>
+                    <span class="highlight">約 <span id="daily-grand-tokens">0</span> トークン</span>
+                </div>
+                <div class="result-row total">
+                    <span>一日あたりの計算出力 (作成費込):</span>
+                    <span class="price"><span id="daily-grand-cost">0.00</span> 円</span>
+                </div>
+                <div class="result-row" style="margin-top: 8px; font-size: 0.9rem; color: var(--text-secondary);">
+                    <span>※1時間あたりのキャッシュ保存料:</span>
+                    <span class="price"><span id="daily-cache-storage-cost">0.00</span> 円 / 時</span>
+                </div>
+            </div>
+        </section>
+
+        <footer>
+            <p>※概算値です。実際の請求とは異なる場合があります。</p>
+        </footer>
+    </div>
+    <script src="script.js"></script>
+</body>
+
+</html>
